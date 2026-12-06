@@ -10,6 +10,7 @@
 //   --loc-map map.json   aliases for `loc` values the dry run could not place,
 //                        e.g. { "Canned goods": "Canned goods lower", "Fridge": { "area": "fridge", "zone": "Middle shelf" } }
 //   --no-photos          with --apply, skip copying photos
+//   --skip-photos a,b    item ids whose Open Food Facts match is the wrong product
 //   --verbose            list every item's problems and notes
 //
 // --apply needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the environment (never in
@@ -30,7 +31,7 @@ const has = (f) => args.includes(f);
 const opt = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : undefined);
 function isOptionValue(a) {
   const i = args.indexOf(a);
-  return i > 0 && args[i - 1] === '--loc-map';
+  return i > 0 && (args[i - 1] === '--loc-map' || args[i - 1] === '--skip-photos');
 }
 
 const APPLY = has('--apply');
@@ -54,7 +55,11 @@ if (APPLY) {
   zones = db.locations.map(({ area, zone }) => ({ area, zone }));
 }
 
+const skipPhotos = new Set((opt('--skip-photos') ?? '').split(',').map((x) => x.trim()).filter(Boolean));
 const results = docs.map((d) => ({ doc: d, ...toItem(d, { zones, aliases }) }));
+for (const r of results) {
+  if (skipPhotos.has(r.row.legacy_id) && r.photo.ok) r.photo = { ok: false, reason: 'skipped by hand' };
+}
 results.sort((a, b) => a.row.shelf_order - b.row.shelf_order);
 
 // Open Food Facts: look up each eligible code once (cached between runs), then check it

@@ -16,7 +16,15 @@ export const OFF_CREDIT = 'Open Food Facts contributors, CC BY-SA 3.0';
 
 // Accepts what an export is likely to look like: an array of docs, { items | docs: [...] },
 // or an object keyed by doc id. A doc's fields may sit at the top level or under `data`.
+// The artifact's own export groups items by shelf, { defaults, shelves: [{ zone, items }] }:
+// each item takes its shelf's zone as `loc` and any missing field from `defaults`.
 export function loadDocs(json) {
+  if (Array.isArray(json?.shelves)) {
+    const defaults = json.defaults ?? {};
+    return json.shelves.flatMap((shelf) =>
+      (shelf.items ?? []).map((d) => ({ ...defaults, loc: shelf.zone, ...d, id: d.id == null ? undefined : String(d.id) })),
+    );
+  }
   let list = json;
   if (!Array.isArray(list)) list = json?.items ?? json?.docs ?? json?.documents ?? json;
   if (!Array.isArray(list)) {
@@ -122,7 +130,7 @@ export function mapLocation(loc, zones = DEFAULT_ZONES, aliases = {}) {
   return { error: `"${raw}" matches no zone` };
 }
 
-const NO_STOCK_PHOTO = /home[\s-]?(made|canned)|homemade|leftover|bulk|unlabel|unknown|unidentified|mystery|mason jar/i;
+const NO_STOCK_PHOTO = /home[\s-]?(made|canned)|homemade|leftover|bulk|unlabel|unidentified|mystery|mason jar/i;
 
 // Whether an item may get an Open Food Facts photo at all. Brand-confident items only:
 // never unbranded, home-canned or unidentified ones.
@@ -147,12 +155,27 @@ const brandTokens = (s) =>
     .split(/\s+/)
     .filter((t) => t.length > 1 && !BRAND_NOISE.has(t));
 
+const squash = (s) => String(s ?? '').toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9]/g, '');
+
+// The brand shows up on both sides. Open Food Facts often keeps the brand only in the
+// product name ("Sweet Harvest Pineapple Slices"), spells it differently ("Hyvee" for
+// Hy-Vee), or lists the product line as the brand ("Oreo" for our "Nabisco ... Oreo cookies").
+export function brandAgrees(doc, product) {
+  const mine = squash(doc.brand);
+  if (mine.length < 2) return false;
+  const theirBrands = String(product.brands ?? '').split(',').map(squash).filter((b) => b.length >= 2);
+  if (theirBrands.some((b) => b === mine || (b.length >= 4 && mine.includes(b)) || (mine.length >= 4 && b.includes(mine)))) return true;
+  const theirTokens = new Set(brandTokens(product.brands));
+  if (brandTokens(doc.brand).some((t) => t.length > 2 && theirTokens.has(t))) return true;
+  if (mine.length >= 4 && squash(`${product.product_name ?? ''} ${product.generic_name ?? ''}`).includes(mine)) return true;
+  const myName = squash(doc.name);
+  return theirBrands.some((b) => b.length >= 4 && myName.includes(b));
+}
+
 // The Open Food Facts product must carry the item's brand and share a word of its name.
 export function offMatches(doc, product) {
   if (!product) return { ok: false, reason: 'not on Open Food Facts' };
-  const mine = brandTokens(doc.brand);
-  const theirs = new Set(brandTokens(product.brands));
-  if (!mine.length || !mine.some((t) => theirs.has(t))) {
+  if (!brandAgrees(doc, product)) {
     return { ok: false, reason: `brand mismatch (${product.brands || 'none'})` };
   }
   const nameWords = tokens(doc.name).filter((t) => t.length > 2 && !GENERIC.has(t));

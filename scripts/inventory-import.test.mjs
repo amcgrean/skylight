@@ -21,6 +21,23 @@ test('loadDocs accepts arrays, wrapped lists and id-keyed objects', () => {
   assert.deepEqual(loadDocs({ i004: { name: 'D' } }), [{ id: 'i004', name: 'D' }]);
 });
 
+test('loadDocs flattens the artifact shelf export and applies its defaults', () => {
+  const docs = loadDocs({
+    defaults: { status: 'In stock', seen: '2026-11-28' },
+    shelves: [
+      { zone: 'Canned goods, upper', items: [{ id: 'i082', name: 'Corn' }, { id: 'i083', name: 'Beans', status: 'Low', seen: '2026-12-06' }] },
+      { zone: 'Floor', items: [{ id: 'i198', name: 'Soda' }] },
+    ],
+  });
+  assert.deepEqual(docs.map((d) => [d.id, d.loc, d.status, d.seen]), [
+    ['i082', 'Canned goods, upper', 'In stock', '2026-11-28'],
+    ['i083', 'Canned goods, upper', 'Low', '2026-12-06'],
+    ['i198', 'Floor', 'In stock', '2026-11-28'],
+  ]);
+  assert.equal(mapLocation('Canned goods, upper').zone, 'Canned goods upper');
+  assert.equal(mapLocation('Dry goods, lower').zone, 'Dry goods lower');
+});
+
 test('shelfOrder keeps artifact id order, lettered ids right after their number', () => {
   const ids = ['i071', 'i070c', 'i001', 'i070', 'i070d', 'i070b', 'i205'];
   const sorted = [...ids].sort((a, b) => shelfOrder(a) - shelfOrder(b));
@@ -91,6 +108,22 @@ test('offMatches requires the brand and a word of the name', () => {
   assert.match(offMatches(doc, { ...product, product_name: 'Grillin Sauce' }).reason, /name mismatch/);
   assert.match(offMatches(doc, { ...product, image_front_url: '', image_url: '' }).reason, /no image/);
   assert.equal(offMatches(doc, null).reason, 'not on Open Food Facts');
+});
+
+test('offMatches tolerates how Open Food Facts records brands', () => {
+  const img = { image_front_url: 'https://img/x.jpg' };
+  const ok = (doc, product) => offMatches(doc, { ...product, ...img }).ok;
+  assert.equal(ok({ name: 'Apricot halves, can', brand: 'Hy-Vee' }, { brands: 'Hyvee', product_name: 'Hy vee apricot halves' }), true);
+  assert.equal(ok({ name: 'Root beer, 12-pack', brand: 'A&W' }, { brands: 'A&W', product_name: 'A&W Root Beer' }), true);
+  assert.equal(ok({ name: 'Pineapple slices, can', brand: 'Sweet Harvest' }, { product_name: 'Sweet Harvest Pineapple Slices' }), true);
+  assert.equal(ok({ name: 'Oreo cookies, large box', brand: 'Nabisco' }, { brands: 'Oreo', product_name: 'Chocolate Sandwich Cookies' }), true);
+  assert.equal(ok({ name: 'Honey Nut Cheerios', brand: 'General Mills' }, { brands: 'Cheerios', product_name: 'Honey nut cheerios' }), true);
+  // still strict where nothing ties them together
+  assert.equal(ok({ name: 'Cashew clusters', brand: 'Southern Grove' }, { brands: 'Aldi', product_name: 'Mixed nuts' }), false);
+  assert.equal(ok({ name: 'Pineapple slices', brand: 'Sweet Harvest' }, { brands: 'Dole', product_name: 'Pineapple Slices' }), false);
+  assert.equal(ok({ name: 'Lollipops, bowl', brand: 'Charms' }, { brands: 'Charms', product_name: 'Blow pops' }), false);
+  // a note about unknown can counts is not an unidentified product
+  assert.equal(photoEligibility({ name: 'Orange soda', brand: 'Sunkist', conf: 'High', off: '0078000113648', notes: 'Open; cans left unknown' }).ok, true);
 });
 
 test('toItem builds an inv_upsert_items row and summarize counts it', () => {

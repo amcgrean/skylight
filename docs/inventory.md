@@ -39,6 +39,8 @@ Migration: `supabase/migrations/20261206000000_inventory.sql`. It only adds thin
 - It isn't homemade, home-canned or unidentified.
 - The Open Food Facts product carries the same brand and shares a word of the item's name.
 
+After `--check-photos`, look over the matches. A barcode in the artifact can point at the wrong product, and `--skip-photos i059,...` drops those items' photos. The first import skipped i059, whose code is Great Value powdered-sugar mini donuts rather than the powdered sugar.
+
 Every copied photo is stored with the credit `Photo: Open Food Facts contributors, CC BY-SA 3.0, <product link>` in `photo_credit`. Images the artifact had from anywhere else are not carried over.
 
 **Shelf order** comes from the artifact ids: i001 becomes 10, i070 becomes 700 and i070b becomes 701. The gaps leave room to insert items.
