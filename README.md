@@ -164,9 +164,11 @@ mobile/                       Expo app (SDK 57, Expo Router, TypeScript)
   assets/fonts/               Josefin Sans + Pacifico (SIL Open Font License)
 docs/
   automatic-deploys.md        how merges ship, and the one-time setup
+  inventory.md                pantry and fridge inventory: schema, import, scans, Claude connector
   kitchen-display-brief.md    original Skylight web-dashboard brief (phase 2 input)
 scripts/
   eas-deploy.mjs              CI: over-the-air update, plus a new build when native code changed
+  inventory-import.mjs        one-time import of the old artifact inventory (dry run by default)
 .github/workflows/
   ci.yml                      checks on every PR: typecheck, lint, function tests
   deploy.yml                  ships every merge to main: Supabase first, then the app
