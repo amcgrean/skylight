@@ -34,7 +34,7 @@ Migration: `supabase/migrations/20261206000000_inventory.sql`. It only adds thin
 5. Import: `SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/inventory-import.mjs items.json --loc-map map.json --apply`.
    Keep the key in your shell only, never in a file in this repo. Re-running is safe: items match on `legacy_id`, and an unchanged item writes no history.
 
-**From a phone (no terminal).** `--sql import.sql` writes the import as one SQL script for the Supabase SQL editor, to run after the migration. The editor can't download images, so those items link to the Open Food Facts photo (credit included) instead of a copy in `inventory-photos`. The first import, on 2026-12-06, was done this way.
+**From a phone (no terminal).** `--sql import.sql` writes the import as one SQL script for the Supabase SQL editor, to run after the migration. The editor can't download images, so those items link to the Open Food Facts photo (credit included) instead of a copy in `inventory-photos`. The first import, on 2026-12-06, was done this way, with `supabase/manual/inventory-import-2026-12-06.sql`. Scripts in `supabase/manual/` are run by hand once and are never applied by the deploy.
 
 **Photo rules.** A photo is copied only when all of these hold:
 - The item has an Open Food Facts code and a brand, and its confidence is not low.
