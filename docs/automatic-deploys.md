@@ -45,12 +45,12 @@ Until a secret exists, the matching deploy job prints a yellow warning and skips
 | `SUPABASE_PROJECT_REF` | The Family Hub project's ID: the part before `.supabase.co` in its URL (Project Settings → General). |
 | `SUPABASE_DB_PASSWORD` | The database password chosen when the project was created. You can reset it under Project Settings → Database. |
 
-**The first run must record the migrations already applied by hand.** Both current migrations were pasted into the SQL editor, so Supabase's migration history doesn't know about them.
+**The first run must record the migrations already applied by hand.** The first three migrations were pasted into the SQL editor, so Supabase's migration history doesn't know about them.
 Without this step, the first push tries to create the tables again and stops.
 Nothing is changed when it stops.
 
 1. Go to **Actions → Deploy → Run workflow**.
-2. Set **target** to `backend` and **mark_applied** to `20261013000000 20261022000000`.
+2. Set **target** to `backend` and **mark_applied** to `20261013000000 20261022000000 20261206000000` (the inventory tables, pasted in on 2026-12-06). Leave out any later migration you haven't pasted, so this run applies it.
 3. Click **Run workflow**.
 
 After that, the database and functions deploy on every merge that touches `supabase/`.

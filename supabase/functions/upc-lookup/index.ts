@@ -6,11 +6,13 @@
 // Household-typed names (store brands no database knows) live in household_products
 // and are checked by the app before it calls this function.
 //
-// Body: { "upc": "036000411287" }  →  { upc, name, brand, found, source, incomplete? }
+// Body: { "upc": "036000411287" }
+//   →  { upc, name, brand, found, source, image_url, off_code, photo_credit, incomplete? }
+// image_url is only set for Open*Facts hits; show it with photo_credit (CC BY-SA 3.0).
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { corsHeaders, env, json } from "../_shared/http.ts";
-import { cleanCode, lookupBarcode } from "../_shared/products.ts";
+import { cleanCode, lookupBarcode, photoCredit } from "../_shared/products.ts";
 
 const CACHE_DAYS_FOUND = 180;
 const CACHE_DAYS_MISS = 3;
@@ -32,8 +34,14 @@ Deno.serve(async (req) => {
   const { data: cached } = await admin.from("products").select("*").eq("upc", upc).maybeSingle();
   if (cached) {
     const ageDays = (Date.now() - new Date(cached.fetched_at).getTime()) / 86_400_000;
-    if (ageDays < (cached.found ? CACHE_DAYS_FOUND : CACHE_DAYS_MISS)) {
-      return json({ upc, name: cached.name, brand: cached.brand, found: cached.found, source: cached.source });
+    // Open*Facts hits cached before photos were kept (no off_code) are looked up again.
+    const predatesPhotos = cached.found && String(cached.source ?? "").startsWith("open") && !cached.off_code;
+    if (ageDays < (cached.found ? CACHE_DAYS_FOUND : CACHE_DAYS_MISS) && !predatesPhotos) {
+      return json({
+        upc, name: cached.name, brand: cached.brand, found: cached.found, source: cached.source,
+        image_url: cached.image_url ?? null, off_code: cached.off_code ?? null,
+        photo_credit: cached.image_url ? photoCredit(cached.source, cached.off_code) : null,
+      });
     }
   }
 
@@ -46,6 +54,8 @@ Deno.serve(async (req) => {
       brand: hit?.brand ?? null,
       source: hit?.source ?? null,
       found: !!hit,
+      image_url: hit?.image ?? null,
+      off_code: hit?.code ?? null,
       fetched_at: new Date().toISOString(),
     });
   }
@@ -56,6 +66,9 @@ Deno.serve(async (req) => {
     brand: hit?.brand ?? null,
     found: !!hit,
     source: hit?.source ?? null,
+    image_url: hit?.image ?? null,
+    off_code: hit?.code ?? null,
+    photo_credit: hit?.image ? photoCredit(hit.source, hit.code) : null,
     ...(hit || complete ? {} : { incomplete: true }),
   });
 });

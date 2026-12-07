@@ -14,3 +14,6 @@ verify_jwt = true
 
 [functions.google-calendar-sync]
 verify_jwt = true
+
+[functions.inventory-photos]
+verify_jwt = true

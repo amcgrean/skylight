@@ -51,3 +51,40 @@ Every copied photo is stored with the credit `Photo: Open Food Facts contributor
 "Read every doc in the `items` collection of artifact d8125ee7-33ad-4385-8ff5-84572b1521d4 with db_list (all pages) and give me one JSON file: an array of objects with `id` plus all the fields." The script also accepts `{ "items": [...] }`, `{ "docs": [...] }`, docs that keep their fields under `data`, and an object keyed by id.
 
 Tests: `node --test scripts/*.test.mjs` (CI runs them).
+
+## 2. API and photo uploads (step 2)
+
+Written 2026-12-07. Migration: `supabase/migrations/20261207000000_inventory_api.sql`. Like the rest of Family Hub there is no separate API server: the app calls Supabase directly. Plain reads and edits go through row-level security. Anything that must be atomic, or must record where a change came from, goes through these functions, which Claude's MCP tools (step 3) will call too.
+
+| Function or view | What it does |
+|---|---|
+| `inv_adjust_qty(item, delta, source, session)` | Adds or removes units, never below 0. Reaching 0 marks the item out. |
+| `inv_set_status(item, status, source, session)` | Sets in_stock, low or out. |
+| `inv_mark_seen(item_ids, session, source)` | Bulk "seen". With a scan session, the seen time is when that walk started. |
+| `inv_barcode_add(household, upc, item_json, qty)` | The barcode **Add** mode. A known product gets one more and goes back in stock. An unknown one needs `item_json` with at least a name, and the app fills that from `upc-lookup`. |
+| `inv_barcode_use(household, upc, qty)` | The barcode **Used one** mode. Returns null when nothing matches. |
+| `inv_find_by_barcode(household, code)` | Matches `upc` or the Open Food Facts code, ignoring leading zeros (a UPC-A scanned as EAN-13 gains one). |
+| `inv_start_scan(household, area)` | Starts a guided scan, or resumes an open one from the last 24 hours. Returns the zones in walking order with the photos already taken. The fridge walk includes the freezer. |
+| `inv_add_scan_photo(session, location, w, h, taken_at)` | Reserves a photo row and its path `<household>/<session>/<photo>.jpg` in the private `inventory-scans` bucket. The app then gets a signed upload URL for that path (`storage.from('inventory-scans').createSignedUploadUrl(path)`, valid 2 hours) and uploads the 2048px JPEG with a background upload. |
+| `inv_finalize_scan(session)` | Checks which photos really arrived in storage. When all have, the session becomes `uploaded`; otherwise it returns the missing photo ids so the app can retry them. |
+| `inv_set_scan_status(session, status)` | Claude moves an uploaded scan to `processing`, then `reviewed`. |
+| `inv_shopping_list` (view) | Everything low or out, with its zone, in walking order. |
+| `inv_use_soon` (view) | Fridge and freezer food by use-by date: the expiration date, or 4 days after `made_on` for leftovers (90 in the freezer), or 7 days after `opened_on` in the fridge. `days_left` counts in the household's time zone. |
+
+**Barcode lookups** (`upc-lookup`) now also return `image_url`, `off_code` and `photo_credit` when Open Food Facts (or one of its sister databases) knows the product, and keep them in the `products` cache. Hits cached before this change are looked up again once to pick up their photo. A barcode match is exact, so its photo is always the right product.
+
+**`inventory-photos`** (edge function) copies product photos from Open Food Facts into the public `inventory-photos` bucket and points the item at the copy. The credit stays on the item. Body: `{ "household_id": "...", "item_ids": [...] }`. Leave out `item_ids` to copy everything still linked to Open Food Facts, up to 60 per call; call again while `remaining` is above 0. The app calls it after a barcode add. The 51 imported photos need one call (see below).
+
+### Shipping step 2
+
+Edge functions can't be pasted into the SQL editor, so this step uses the deploy workflow (`docs/automatic-deploys.md`). From a phone:
+
+1. On github.com, open the repo's **Settings → Secrets and variables → Actions** and add `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` and `SUPABASE_DB_PASSWORD` (the table in automatic-deploys.md says where each comes from).
+2. Go to **Actions → Deploy → Run workflow**. Pick the branch, set **target** to `backend`, and set **mark_applied** to `20261013000000 20261022000000 20261206000000`.
+   The run marks the three hand-applied migrations, applies `20261207000000`, and deploys all edge functions.
+3. Copy the imported photos: in Supabase, open **Edge Functions → inventory-photos → Test**. Send a POST as the service role with `{ "household_id": "<id from: select id from households>" }`. Run it again until `remaining` is 0.
+
+### Testing step 2
+
+- `supabase/manual/inventory-api-smoke-test.sql` runs every function inside a block that rolls back, then prints one JSON row. Every `ok_` value should be true. Nothing is left behind.
+- Function unit tests: `deno test supabase/functions/` (CI runs them).

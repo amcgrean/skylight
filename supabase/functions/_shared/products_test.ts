@@ -1,6 +1,6 @@
 // Offline tests for barcode handling. Run with: deno test supabase/functions/_shared/products_test.ts
 import { assertEquals } from "jsr:@std/assert@1";
-import { candidates, cleanCode, expandUpcE } from "./products.ts";
+import { candidates, cleanCode, expandUpcE, photoCredit } from "./products.ts";
 
 Deno.test("cleanCode keeps digits only", () => {
   assertEquals(cleanCode(" 4099100-017885 "), "4099100017885");
@@ -27,4 +27,17 @@ Deno.test("expandUpcE ignores non-UPC-E codes", () => {
 Deno.test("candidates tries the raw code first, then the UPC-A expansion", () => {
   assertEquals(candidates("04252614"), ["04252614", "042100005264"]);
   assertEquals(candidates("4099100017885"), ["4099100017885"]);
+});
+
+Deno.test("photoCredit credits the Open*Facts database the photo came from", () => {
+  assertEquals(
+    photoCredit("openfoodfacts", "0041498206680"),
+    "Photo: Open Food Facts contributors, CC BY-SA 3.0, https://world.openfoodfacts.org/product/0041498206680",
+  );
+  assertEquals(
+    photoCredit("openproductsfacts", "123"),
+    "Photo: Open Products Facts contributors, CC BY-SA 3.0, https://world.openproductsfacts.org/product/123",
+  );
+  assertEquals(photoCredit("upcitemdb", "123"), null);
+  assertEquals(photoCredit("openfoodfacts", null), null);
 });
