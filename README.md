@@ -162,6 +162,7 @@ mobile/                       Expo app (SDK 57, Expo Router, TypeScript)
     state/                    household store (all app state + daycare/learning rules), auth, selectors
     theme/                    palette and fonts
   assets/fonts/               Josefin Sans + Pacifico (SIL Open Font License)
+mcp/                          Claude connector for the inventory: MCP server + OAuth sign-in (Vercel)
 docs/
   automatic-deploys.md        how merges ship, and the one-time setup
   inventory.md                pantry and fridge inventory: schema, import, scans, Claude connector

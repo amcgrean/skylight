@@ -88,3 +88,40 @@ Edge functions can't be pasted into the SQL editor, so this step uses the deploy
 
 - `supabase/manual/inventory-api-smoke-test.sql` runs every function inside a block that rolls back, then prints one JSON row. Every `ok_` value should be true. Nothing is left behind.
 - Function unit tests: `deno test supabase/functions/` (CI runs them).
+
+## 3. Claude connector: MCP server and sign-in (step 3)
+
+Written 2026-12-07. Code: `mcp/` (a small Vercel project). Migration: `supabase/migrations/20261208000000_inventory_connector.sql`.
+
+**What it is.** A remote MCP server that claude.ai adds as a custom connector. Claude can read the inventory, look at the shelf photos from a guided scan and write back what it sees. It runs on Vercel, not as a Supabase edge function, because claude.ai needs OAuth discovery files at the root of the host (`/.well-known/...`) and an HTML sign-in page, and Supabase's function domain serves neither. The data stays in Supabase: the server talks to it with the service role and scopes every query to the household of the token by hand.
+
+**Sign-in.** Family Hub signs in with Apple inside the app only, so the connector has its own small OAuth 2.1 server (dynamic client registration, PKCE S256, 1-hour access tokens, 30-day refresh tokens that rotate on every use; a reused refresh token ends that connection). Its sign-in page asks for a **link code**: a one-time code like `K7QM-4RTX`, valid 15 minutes, made with `inv_create_link_code()`. Until the app's Settings screen has a button (step 4), make one in the Supabase SQL editor with `select inv_create_link_code();`. Codes and tokens are stored only as SHA-256 hashes, in tables with row-level security and no policies. `inv_list_connections(household)` and `inv_revoke_connection(household, grant)` list and disconnect connections.
+
+**Tools** (all return compact JSON; nulls and defaults are left out):
+
+| Tool | Does |
+|---|---|
+| `list_locations` | Zones in walking order with item counts and the floor-plan cell. |
+| `search_items` | Name, brand or category substring; optional area and status filters. |
+| `get_items_by_location` | One zone, left to right. |
+| `upsert_items` | Batch add or change, up to 100. Location by zone name or id. `seen: true` stamps last seen. Never sets photos. |
+| `adjust_qty`, `set_status` | One item's count or status. |
+| `mark_seen` | Bulk "still there" for a scan, by item or by whole zone. |
+| `shopping_list`, `use_soon` | The two views from step 2. |
+| `list_scans`, `get_scan_photos`, `set_scan_status` | Find uploaded scans, read their photos (up to 6 per call, resized to 1568px, each labelled with its zone), mark them reviewed. Opening an uploaded scan marks it processing. |
+
+Every change goes through the step 2 functions, so it writes an `inv_item_events` row with source `claude` (or `scan` for `mark_seen`).
+
+### Shipping step 3
+
+1. **Migration.** Actions → Deploy → Run workflow on this branch, target `backend`. Nothing to mark applied.
+2. **Vercel project.** New project from the `amcgrean/skylight` repo with **Root Directory** `mcp` and no framework preset. Environment variables: `SUPABASE_URL` = `https://gqdmiiplctvcxbeqijxa.supabase.co` and `SUPABASE_SERVICE_ROLE_KEY` = the service_role key (Supabase → Project Settings → API keys; the legacy JWT or a new `sb_secret_` key both work). Set them for Production. Deploy to production: claude.ai must reach the server without Vercel's preview protection.
+3. **Check it.** Open `https://<project>.vercel.app/.well-known/oauth-protected-resource`: it should show JSON with `"resource": "https://<project>.vercel.app/mcp"`.
+4. **Connect.** In the SQL editor run `select inv_create_link_code();`. In claude.ai: Settings → Connectors → Add custom connector, URL `https://<project>.vercel.app/mcp`, no client id or secret. The sign-in page opens; enter the code and tap Connect.
+5. **Try it.** Ask Claude "what's on the shopping list?" or "what in the fridge should we use soon?".
+
+### Testing step 3
+
+- `cd mcp && npm test`: unit tests (PKCE vector from RFC 7636, redirect rules, link codes, result shaping, page escaping).
+- `cd mcp && bash test/e2e-local.sh`: starts Postgres 17 and PostgREST in Docker, applies every migration plus the 2026-12-06 import, and runs the whole flow: link code, registration, the sign-in page, tokens, all 12 tools (including that another household's items stay invisible and that photos come back at 1568px), then refresh rotation and reuse detection. CI runs both.
+- `cd mcp && SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run dev` serves the connector on port 3000 against a real project.

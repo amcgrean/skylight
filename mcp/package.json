@@ -1,0 +1,18 @@
+{
+  "name": "hearth-inventory-mcp",
+  "private": true,
+  "type": "module",
+  "description": "Claude connector (MCP server + OAuth) for the Family Hub pantry and fridge inventory",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "test": "node --test test/unit.test.mjs",
+    "test:e2e": "node --test test/e2e.test.mjs",
+    "dev": "node test/dev-server.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@supabase/supabase-js": "2.120.0",
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
+  }
+}
