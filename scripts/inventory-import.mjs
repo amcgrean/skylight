@@ -187,7 +187,8 @@ async function connect() {
     console.error('--apply needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the environment.');
     process.exit(2);
   }
-  const headers = { apikey: key, Authorization: `Bearer ${key}` };
+  // Legacy service_role keys are JWTs and go in both headers; new sb_secret_ keys go in apikey only.
+  const headers = key.startsWith('eyJ') ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key };
   const call = async (path, init = {}) => {
     const res = await fetch(`${url}${path}`, { ...init, headers: { ...headers, ...init.headers } });
     if (!res.ok) throw new Error(`${init.method ?? 'GET'} ${path.split('?')[0]}: ${res.status} ${await res.text()}`);
