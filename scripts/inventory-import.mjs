@@ -5,6 +5,8 @@
 //   node scripts/inventory-import.mjs items.json                  dry run, offline
 //   node scripts/inventory-import.mjs items.json --check-photos   dry run + Open Food Facts lookups
 //   node scripts/inventory-import.mjs items.json --apply          import for real
+//   node scripts/inventory-import.mjs items.json --sql out.sql    write a SQL script to paste into
+//                                                                 the Supabase SQL editor instead
 //
 // Options:
 //   --loc-map map.json   aliases for `loc` values the dry run could not place,
@@ -31,11 +33,12 @@ const has = (f) => args.includes(f);
 const opt = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : undefined);
 function isOptionValue(a) {
   const i = args.indexOf(a);
-  return i > 0 && (args[i - 1] === '--loc-map' || args[i - 1] === '--skip-photos');
+  return i > 0 && ['--loc-map', '--skip-photos', '--sql'].includes(args[i - 1]);
 }
 
 const APPLY = has('--apply');
-const CHECK_PHOTOS = has('--check-photos') || (APPLY && !has('--no-photos'));
+const SQL_OUT = opt('--sql');
+const CHECK_PHOTOS = has('--check-photos') || ((APPLY || SQL_OUT) && !has('--no-photos'));
 const VERBOSE = has('--verbose');
 const UA = 'FamilyHub-inventory-import/1.0';
 const OFF_CACHE = join(tmpdir(), 'familyhub-off-cache.json');
@@ -88,6 +91,16 @@ if (CHECK_PHOTOS) {
 
 report();
 
+if (SQL_OUT) {
+  if (results.some((r) => r.problems.length)) {
+    console.error('\nSome items still have problems (see above). Fix them with --loc-map first.');
+    process.exit(1);
+  }
+  await writeFile(SQL_OUT, sqlScript());
+  console.log(`\nWrote ${SQL_OUT}. Paste it into the Supabase SQL editor after the inventory migration.`);
+  process.exit(0);
+}
+
 if (!APPLY) {
   console.log('\nDry run: nothing was written. Add --apply to import.');
   process.exit(0);
@@ -129,6 +142,50 @@ const total = await db.count('inv_items', `household_id=eq.${db.household}`);
 console.log(`\nImported ${written} items (${copied} photos copied). inv_items now holds ${total} rows for this household.`);
 
 // ---------------------------------------------------------------------------
+
+// The SQL editor can't download images, so the script links each matched item to its
+// Open Food Facts photo (with credit) instead of copying it into the bucket.
+function sqlScript() {
+  const rows = results.map((r) => {
+    const row = Object.fromEntries(Object.entries(r.row).filter(([, v]) => v != null));
+    if (r.photo.ok && r.photo.image) {
+      row.photo_url = r.photo.image;
+      row.photo_credit = photoCredit(r.photo.code);
+    }
+    return JSON.stringify(row);
+  });
+  const json = `[\n${rows.join(',\n')}\n]`;
+  if (json.includes('$items$')) throw new Error('item data contains the quote tag $items$');
+  const photos = results.filter((r) => r.photo.ok && r.photo.image).length;
+  return `-- Family Hub: import the old artifact's pantry inventory (${results.length} items, ${photos} photos).
+-- Generated ${new Date().toISOString().slice(0, 10)} by scripts/inventory-import.mjs from ${file.split('/').pop()}.
+-- Run in the Supabase SQL editor AFTER 20261206000000_inventory.sql. Safe to run again:
+-- items match on their artifact id, and unchanged items write no history.
+do $do$
+declare
+  v_households int;
+  v_household  uuid;
+  v_count      int;
+begin
+  select count(*), min(id::text)::uuid into v_households, v_household from public.households;
+  if v_households <> 1 then
+    raise exception 'Expected one household, found %', v_households;
+  end if;
+  if not exists (select 1 from public.inv_locations where household_id = v_household) then
+    raise exception 'No inventory zones yet: run the 20261206000000_inventory migration first';
+  end if;
+  select count(*) into v_count from public.inv_upsert_items(v_household, $items$${json}$items$::jsonb, 'import');
+  raise notice 'Imported % items', v_count;
+end
+$do$;
+
+select count(*) as items,
+       count(photo_url) as with_photo,
+       count(*) filter (where status = 'low') as low,
+       count(*) filter (where confidence = 'low') as low_confidence
+from public.inv_items;
+`;
+}
 
 function report() {
   const s = summarize(results);
