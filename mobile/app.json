@@ -43,7 +43,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Scan grocery barcodes to add them to the family list.",
+          "cameraPermission": "Scan barcodes and take shelf photos for the family grocery list and kitchen inventory.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true

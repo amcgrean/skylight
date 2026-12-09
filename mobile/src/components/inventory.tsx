@@ -102,7 +102,7 @@ export function ItemTile({ item, width }: { item: InvItem; width: number }) {
         {item.confidence === 'low' && <UnsureMark />}
       </View>
       <T size={13} numberOfLines={2} style={{ minHeight: 34 }}>{item.name}</T>
-      <T size={12} weight="bold" color={Palette.inkSoft}>{`× ${qtyLabel(item)}`}</T>
+      <T size={12} weight="bold" color={Palette.inkSoft}>{`Qty ${qtyLabel(item)}`}</T>
     </Pressable>
   );
 }
