@@ -1,11 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Pressable, TextInput, View } from 'react-native';
 
 import { Avatar, Card, Eyebrow, OutlineButton, Page, T, TextButton } from '../components/ui';
-import type { Member } from '../lib/types';
+import { CONNECTOR_URL, type Connection } from '../lib/inventory';
+import { errorMessage, type Member } from '../lib/types';
+import { inventoryApi } from '../services/inventoryApi';
 import { versionLabel } from '../lib/updates';
 import { useAuth } from '../state/auth';
 import { useHub } from '../state/household';
@@ -59,6 +61,8 @@ export default function SettingsScreen() {
             </View>
           ))}
         </Card>
+
+        {h && <ClaudeCard householdID={h.id} />}
 
         <Card bordered style={{ gap: 8 }}>
           <Eyebrow text="Connection" />
@@ -115,5 +119,96 @@ function EmailRow({ member }: { member: Member }) {
       </View>
       {email !== (member.email ?? '') && <TextButton title="Save" onPress={() => void save()} />}
     </View>
+  );
+}
+
+/**
+ * The Claude connector (mcp/ on Vercel): a one-time link code to connect claude.ai to the
+ * kitchen inventory, and the connections that exist, each with Disconnect.
+ */
+function ClaudeCard({ householdID }: { householdID: string }) {
+  const flash = useHub((s) => s.flash);
+  const [code, setCode] = useState<string | null>(null);
+  const [connections, setConnections] = useState<Connection[]>([]);
+
+  const refresh = () =>
+    void inventoryApi().listConnections(householdID).then(setConnections).catch(() => setConnections([]));
+  useEffect(refresh, [householdID]);
+
+  const makeCode = async () => {
+    try {
+      setCode(await inventoryApi().createLinkCode(householdID));
+    } catch (e) {
+      flash(`Couldn't make a code: ${errorMessage(e)}`);
+    }
+  };
+
+  const disconnect = (c: Connection | null) =>
+    Alert.alert(c ? `Disconnect ${c.client_name ?? 'Claude'}?` : 'Disconnect Claude everywhere?', 'It loses access to the inventory until you connect again.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Disconnect',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await inventoryApi().revokeConnection(householdID, c?.grant_id ?? null);
+            flash('Disconnected');
+            refresh();
+          } catch (e) {
+            flash(`Couldn't disconnect: ${errorMessage(e)}`);
+          }
+        },
+      },
+    ]);
+
+  return (
+    <Card bordered style={{ gap: 8 }}>
+      <Eyebrow text="Claude" />
+      <T size={13} color={Palette.inkSoft}>
+        Lets Claude read shelf scans and keep the kitchen inventory up to date. In claude.ai: Settings, Connectors, Add custom connector, with this address:
+      </T>
+      <Pressable
+        onPress={async () => {
+          await Clipboard.setStringAsync(CONNECTOR_URL);
+          flash('Address copied');
+        }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 }}
+      >
+        <T size={13} weight="bold" style={{ flex: 1 }} selectable>{CONNECTOR_URL}</T>
+        <Ionicons name="copy-outline" size={16} color={Palette.pinkDeep} />
+      </Pressable>
+      {code ? (
+        <View style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <T size={28} weight="bold" style={{ flex: 1, letterSpacing: 4 }} selectable>{code}</T>
+            <Pressable
+              onPress={async () => {
+                await Clipboard.setStringAsync(code);
+                flash('Code copied');
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}
+            >
+              <Ionicons name="copy-outline" size={16} color={Palette.pinkDeep} />
+              <T size={14} weight="bold" color={Palette.pinkDeep}>Copy</T>
+            </Pressable>
+          </View>
+          <T size={12} color={Palette.inkSoft}>Enter it on the sign-in page Claude opens. It works once, for 15 minutes.</T>
+        </View>
+      ) : (
+        <OutlineButton title="Make a link code" icon="key-outline" onPress={() => void makeCode()} />
+      )}
+      {connections.map((c) => (
+        <View key={c.grant_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}>
+          <Ionicons name="sparkles-outline" size={16} color={Palette.mintDeep} />
+          <View style={{ flex: 1 }}>
+            <T size={14} weight="bold">{c.client_name ?? 'Claude'}</T>
+            <T size={12} color={Palette.inkSoft}>
+              {`Connected ${new Date(c.connected_at).toLocaleDateString()}${c.last_used_at ? `, last used ${new Date(c.last_used_at).toLocaleDateString()}` : ''}`}
+            </T>
+          </View>
+          <TextButton title="Disconnect" onPress={() => disconnect(c)} />
+        </View>
+      ))}
+    </Card>
   );
 }

@@ -128,6 +128,10 @@ export type ProductInfo = {
   source?: string | null;
   /** True when a barcode database couldn't be reached, so "not found" isn't certain. */
   incomplete?: boolean;
+  /** Open Food Facts product photo, its product code and the credit line it needs. */
+  image_url?: string | null;
+  off_code?: string | null;
+  photo_credit?: string | null;
 };
 
 /** A name the family gave a barcode (store brands no database knows). */

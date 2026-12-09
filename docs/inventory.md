@@ -125,3 +125,27 @@ Every change goes through the step 2 functions, so it writes an `inv_item_events
 - `cd mcp && npm test`: unit tests (PKCE vector from RFC 7636, redirect rules, link codes, result shaping, page escaping).
 - `cd mcp && bash test/e2e-local.sh`: starts Postgres 17 and PostgREST in Docker, applies every migration plus the 2026-12-06 import, and runs the whole flow: link code, registration, the sign-in page, tokens, all 12 tools (including that another household's items stay invisible and that photos come back at 1568px), then refresh rotation and reuse detection. CI runs both.
 - `cd mcp && SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run dev` serves the connector on port 3000 against a real project.
+
+## 4. The Kitchen tab (step 4)
+
+Written 2026-12-08. Code: `mobile/src/app/(tabs)/inventory.tsx` and the screens it opens (`zone`, `item`, `barcode`, `shopping`, `shelf-scan`), with the data layer in `mobile/src/services/inventoryApi.ts`, `mobile/src/state/inventory.ts` and `mobile/src/state/scanQueue.ts`. Demo mode (no Supabase settings) runs on sample data from `inventoryDemoData.ts`.
+
+**What's on it.** A new **Kitchen** tab with Pantry and Fridge views:
+
+- **Pantry**: a floor plan of the three walls built from each zone's `grid_area`. Each shelf shows its item count and a pink dot when something is low or out. Tap a shelf for its items as photo tiles, left to right, with Low and Out badges and a "?" on items Claude was not sure about.
+- **Fridge**: a **Use soon** list (same rule as the `inv_use_soon` view), a **Leftovers** button that adds an item dated today, and the fridge and freezer zones.
+- **Search** across everything.
+- **Item sheet**: a minus and plus that change the count right away (each tap is logged), In stock / Running low / Out, name, brand, unit, where it lives (Move), made, opened and expiry dates, notes, "Looks right" to clear the "?", and Remove.
+- **Barcode**: **Add** counts one more of a known product, or adds a new one named by `upc-lookup` (with its Open Food Facts photo, then copied into the family's bucket by `inventory-photos`). **Used one** takes one away; at zero it is out. The camera comes back after each scan.
+- **Shopping**: everything low or out in walking order, with Copy and Share, and "Got it" to put it back in stock.
+- **Settings → Claude**: the connector address, a **Make a link code** button (replaces the SQL editor step), and each connection with Disconnect.
+
+**Guided shelf scan.** Scan shelves walks the zones in order (the fridge walk includes the freezer). Take one still per zone, or two for a wide shelf; Skip what didn't change. Each photo is shrunk to 2048px, saved in the app's documents folder and queued. The queue uploads one photo at a time with a background upload to a signed storage URL, survives the app closing, and retries with a growing wait (up to 5 minutes) when there is no signal. **Finish** marks the scan done; once every photo is up the app calls `inv_finalize_scan` and the scan becomes `uploaded` for Claude. The Kitchen tab shows the scan's state: uploading, sent, Claude reading, checked.
+
+**New native code.** `expo-image-manipulator` and `expo-file-system`, so this needs a new app build; it can't arrive over the air.
+
+### Testing step 4
+
+- `cd mobile && npx tsc --noEmit && npx expo lint`.
+- `npx expo run:ios` without a `.env` runs Demo mode in the simulator: the floor plan, shelves, item sheet, barcode (type a number), shopping list and use-soon list all work on sample data. The simulator has no camera, so shelf photos need a phone.
+- On a phone with the live build: scan the pantry, Finish, wait for "Scan sent", then in Claude: "Read my latest pantry scan and update the inventory." The changes show up on the phone within a second or two (realtime).

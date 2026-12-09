@@ -12,6 +12,7 @@ import { DemoRepository } from '../services/demoRepository';
 import { SupabaseRepository } from '../services/supabaseRepository';
 import { useAuth } from '../state/auth';
 import { useHub } from '../state/household';
+import { useInventory } from '../state/inventory';
 import { AppFont, fontFiles, Palette } from '../theme/theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -32,6 +33,7 @@ export default function RootLayout() {
       void useHub.getState().start(supabase ? new SupabaseRepository(supabase) : new DemoRepository());
     } else if (phase === 'signedOut' || phase === 'needsLink') {
       useHub.getState().reset();
+      useInventory.getState().reset();
     }
   }, [phase]);
 
@@ -65,6 +67,11 @@ export default function RootLayout() {
           <Stack.Screen name="event" options={{ presentation: 'modal', headerShown: true }} />
           <Stack.Screen name="scan" options={{ presentation: 'modal', headerShown: true, title: 'Scan a barcode' }} />
           <Stack.Screen name="settings" options={{ presentation: 'modal', headerShown: true, title: 'Settings' }} />
+          <Stack.Screen name="zone" options={{ presentation: 'modal', headerShown: true, title: 'Shelf' }} />
+          <Stack.Screen name="item" options={{ presentation: 'modal', headerShown: true, title: 'Item' }} />
+          <Stack.Screen name="shopping" options={{ presentation: 'modal', headerShown: true, title: 'Shopping list' }} />
+          <Stack.Screen name="barcode" options={{ presentation: 'modal', headerShown: true, title: 'Barcode' }} />
+          <Stack.Screen name="shelf-scan" options={{ presentation: 'fullScreenModal', headerShown: false }} />
         </Stack.Protected>
       </Stack>
     </SafeAreaProvider>

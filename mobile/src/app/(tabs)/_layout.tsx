@@ -1,16 +1,28 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router/js-tabs';
+import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { OutlineButton, T, Toast } from '../../components/ui';
+import { inventoryApi } from '../../services/inventoryApi';
 import { useHub } from '../../state/household';
+import { useInventory } from '../../state/inventory';
+import { useScanQueue } from '../../state/scanQueue';
 import { AppFont, Palette } from '../../theme/theme';
 
 export default function TabsLayout() {
   const hasLoaded = useHub((s) => s.hasLoaded);
   const loadError = useHub((s) => s.loadError);
   const toast = useHub((s) => s.toast);
+  const householdID = useHub((s) => s.household?.id);
+
+  // The inventory loads alongside the rest of the household; scan uploads resume here too.
+  useEffect(() => {
+    if (!householdID) return;
+    void useInventory.getState().start(inventoryApi(), householdID);
+    void useScanQueue.getState().hydrate();
+  }, [householdID]);
 
   if (!hasLoaded) {
     return (
@@ -43,6 +55,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" color={color} size={size} /> }} />
         <Tabs.Screen name="calendar" options={{ title: 'Calendar', tabBarIcon: ({ color, size }) => <Ionicons name="calendar-outline" color={color} size={size} /> }} />
         <Tabs.Screen name="chores" options={{ title: 'Chores', tabBarIcon: ({ color, size }) => <Ionicons name="checkmark-circle-outline" color={color} size={size} /> }} />
+        <Tabs.Screen name="inventory" options={{ title: 'Kitchen', tabBarIcon: ({ color, size }) => <Ionicons name="basket-outline" color={color} size={size} /> }} />
         <Tabs.Screen name="lists" options={{ title: 'Lists', tabBarIcon: ({ color, size }) => <Ionicons name="list" color={color} size={size} /> }} />
       </Tabs>
       {toast && (
